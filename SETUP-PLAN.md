@@ -32,6 +32,12 @@ lib/stt.js:
 3. `whisperPath` plugin option + friendlier ENOENT message (upstream PR #11).
 4. Dropped `-nt` from whisper-cli args (upstream PR #30 — truncated final segment).
 5. tmpDir defaults to os.tmpdir() on win32 (was hardcoded /tmp).
+6. Windows mic picker: `listInputDevices()` enumerates active capture devices via
+   a new pycaw helper (`scripts/win-list-capture-devices.py`), and
+   `buildRecordArgs()` records from a named device with `sox -t waveaudio "<name>"`.
+   Previously /stt-mic was empty on Windows and recording always used the system
+   default. Degrades gracefully (empty picker, default device) if Python/pycaw is
+   unavailable. Selection persists in kv ("stt.mic").
 
 lib/tts.js:
 1. `piperOnPath()` checks `piper.exe` on win32.
@@ -49,7 +55,7 @@ lib/llm-client.js + lib/stt.js:
    deliverTranscription(submit=true) -> 0 dialog calls, direct send.
 
 test/stt.test.js: updated buildWhisperArgs expectations for the -nt removal.
-All 20 tests pass; oxlint clean. (`npm run fmt` fails on 18 pristine files —
+All 21 tests pass; oxlint clean. (`npm run fmt` fails on 18 pristine files —
 pre-existing oxfmt/config mismatch, not from these patches.)
 
 ## Configuration
@@ -70,8 +76,9 @@ pre-existing oxfmt/config mismatch, not from these patches.)
   still looking Active/unmuted (caused the first failed test; verified fix:
   amplitude 0.00003 -> 0.56 with GG running).
 - The Unsloth Studio server must be running for STT + normalization.
-- /stt-mic has no Windows device picker (plugin only lists CoreAudio/PulseAudio);
-  recording always uses the Windows default capture device.
+- /stt-mic works on Windows: it lists active capture devices (pycaw helper) and
+  records from the selected one via `sox -t waveaudio`. Needs Python + pycaw for
+  the device list; without them the picker is empty and the system default is used.
 - If normalization fails, the raw transcript is used as a fallback (graceful).
 - Debug logging: set OPENCODE_VOICE_DEBUG=1 -> ~/.local/state/opencode-voice/debug.log
 
@@ -83,3 +90,5 @@ pre-existing oxfmt/config mismatch, not from these patches.)
 - Full plugin integration test (mock TUI + real patched stt.js): mic capture ->
   WAV assembly -> ASR -> LLM normalization -> deliverTranscription: SUCCESS.
 - Mic noise floor with SteelSeries GG running: max amplitude 0.56, RMS 0.09.
+- Named-device recording integration test (real registerSTT, stt.mic = fifine):
+  WAV assembled from the named device (65580 bytes), no recording errors. SUCCESS.
