@@ -182,7 +182,7 @@ Smoke-test the install by transcribing a short recording:
 ```bash
 sox -d /tmp/smoke.wav trim 0 4   # say something for 4 seconds
 whisper-cli -m ~/.local/share/whisper-cpp/ggml-large-v3-turbo-q5_0.bin \
-  -f /tmp/smoke.wav -l auto -nt
+  -f /tmp/smoke.wav -l auto
 rm /tmp/smoke.wav
 ```
 
@@ -272,6 +272,7 @@ For unauthenticated local endpoints (e.g. Ollama):
 - `endpoint` _(required)_ - OpenAI-compatible base URL
 - `model` _(required)_ - model name sent to `/chat/completions`
 - `apiKeyEnv` _(optional)_ - environment variable containing the API key
+- `apiKey` _(optional)_ - the API key directly; used when `apiKeyEnv` is unset or the environment variable is not visible to the host process (e.g. a terminal opened before `setx` on Windows)
 - `maxTokens` _(optional)_ - maximum completion tokens for normalization calls
 - `reasoningEffort` _(optional)_ - reasoning level for models that support it
 - `chatTemplateKwargs` _(optional)_ - extra keyword arguments passed to the model's chat template (e.g. `{"enable_thinking": false}` for Qwen models to disable chain-of-thought)
@@ -279,6 +280,8 @@ For unauthenticated local endpoints (e.g. Ollama):
 - `tmpDir` _(optional)_ - directory used for the temporary STT recording file (default `/tmp`)
 - `sttLanguage` _(optional)_ - spoken language passed to local `whisper-cli -l` (default `auto`; any whisper.cpp language code, e.g. `en`, `zh`). Can be changed at runtime via `/stt-language`
 - `trimSilence` _(optional)_ - whether to remove leading silence from recordings (default `true`). Set to `false` if your recordings are missing the first word or syllable
+- `whisperPath` _(optional)_ - path to the `whisper-cli` binary (default: `whisper-cli` resolved from `PATH`)
+- `autoSubmit` _(optional)_ - send each transcript straight to the session when you stop recording with `/stt-record`, skipping the editable review dialog (default `false`; `/stt-submit` always submits directly)
 
 ### Logging
 
@@ -312,6 +315,7 @@ plugin on a machine without whisper-cpp installed.
 - `sttEndpoint` _(optional)_ - OpenAI-compatible base URL with `/audio/transcriptions` support
 - `sttModel` _(optional)_ - whisper model name to pass to the API (default: `whisper-large-v3-turbo`). Can be changed at runtime via `/stt-model`, which fetches available whisper models from the endpoint's `/models` listing
 - `sttApiKeyEnv` _(optional)_ - environment variable containing the API key
+- `sttApiKey` _(optional)_ - the STT API key directly; used when `sttApiKeyEnv` is unset or the environment variable is not visible to the host process
 
 OpenRouter note: when `sttEndpoint` points at `https://openrouter.ai/api/v1`, the plugin automatically uses OpenRouter's JSON/base64 transcription request format instead of multipart upload.
 
@@ -355,9 +359,11 @@ If a path is not set, the built-in default prompt is used.
 | `/stt-language` |            | Select transcription language          |
 | `/stt-mic`      |            | Select microphone                      |
 
-`/stt-mic` lists CoreAudio input devices on macOS, and PulseAudio sources on
-Linux (via `pactl`, monitor sources excluded). On systems without a supported
-device listing, "System default" uses sox's default device (`sox -d`).
+`/stt-mic` lists CoreAudio input devices on macOS, PulseAudio sources on Linux
+(via `pactl`, monitor sources excluded), and active capture devices on Windows.
+The Windows listing runs a small helper (`scripts/win-list-capture-devices.py`)
+that needs Python with `pycaw` (`pip install pycaw`); without it the picker is
+empty and "System default" — sox's default device (`sox -d`) — still works.
 
 `/stt-language` offers a curated list of common languages (plus auto-detect)
 and only affects local `whisper-cli` transcription, not the STT API. Languages

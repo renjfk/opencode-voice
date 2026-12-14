@@ -8,6 +8,7 @@ import {
   buildWhisperArgs,
   isOpenRouterEndpoint,
   isWSL,
+  listInputDevices,
   parsePactlSources,
   parsePactlSourcesShort,
 } from "../lib/stt.js";
@@ -72,6 +73,22 @@ test("builds sox record args per audio backend", () => {
   ]);
   assert.deepEqual(buildRecordArgs("coreaudio", null), ["-d"]);
   assert.deepEqual(buildRecordArgs("default", null), ["-d"]);
+  if (process.platform === "win32") {
+    assert.deepEqual(buildRecordArgs("default", "Microphone (Test)"), [
+      "-t",
+      "waveaudio",
+      "Microphone (Test)",
+    ]);
+  }
+});
+
+test("lists input devices without throwing (win32 uses the pycaw helper)", () => {
+  const devices = listInputDevices("default");
+  assert.ok(Array.isArray(devices));
+  for (const d of devices) {
+    assert.ok(d.name, "device has a name");
+    assert.ok(d.label, "device has a label");
+  }
 });
 
 test("builds audio hints per backend and server state", () => {
@@ -119,7 +136,6 @@ test("builds whisper-cli args with language", () => {
     "-l",
     "zh",
     "-np",
-    "-nt",
   ]);
   assert.deepEqual(buildWhisperArgs("/models/ggml.bin", "/tmp/a.wav", null), [
     "-m",
@@ -129,6 +145,5 @@ test("builds whisper-cli args with language", () => {
     "-l",
     "auto",
     "-np",
-    "-nt",
   ]);
 });
