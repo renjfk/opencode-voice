@@ -346,14 +346,18 @@ If a path is not set, the built-in default prompt is used.
 
 ### Speech-to-text
 
-| Command         | Keybind    | Description                            |
-| --------------- | ---------- | -------------------------------------- |
-| `/stt-record`   | `ctrl+r`   | Start/stop recording + transcribe      |
-| `/stt-submit`   | `leader+r` | Stop recording, transcribe, and submit |
-| `/stt-stop`     |            | Cancel recording                       |
-| `/stt-model`    |            | Select whisper model                   |
-| `/stt-language` |            | Select transcription language          |
-| `/stt-mic`      |            | Select microphone                      |
+| Command         | Keybind    | Description                                     |
+| --------------- | ---------- | ----------------------------------------------- |
+| `/stt-quick`    |            | Start recording or stop and send without review |
+| `/stt-record`   | `ctrl+r`   | Start recording or stop and review              |
+| `/stt-submit`   | `leader+r` | Stop recording, transcribe, and submit          |
+| `/stt-stop`     |            | Cancel recording                                |
+| `/stt-model`    |            | Select whisper model                            |
+| `/stt-language` |            | Select transcription language                   |
+| `/stt-mic`      |            | Select microphone                               |
+
+`/stt-quick` has no default shortcut. A local TUI keymap can invoke it with
+`context.keymap.dispatch("stt.quick")`.
 
 `/stt-mic` lists CoreAudio input devices on macOS, and PulseAudio sources on
 Linux (via `pactl`, monitor sources excluded). On systems without a supported
