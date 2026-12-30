@@ -6,7 +6,8 @@
 # opencode-voice
 
 > [!WARNING]
-> **Archived:** This repository is archived and no longer maintained. Existing
+> **Archived:** I stopped using the OpenCode TUI and migrated to OpenCode
+> Desktop, so this repository is archived and no longer maintained. Existing
 > releases remain available on npm, and forks are welcome under the MIT license.
 
 Speech-to-text and text-to-speech plugin for [OpenCode](https://opencode.ai/).
