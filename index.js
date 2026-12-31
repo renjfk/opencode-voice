@@ -16,7 +16,8 @@
 // Runtime state (model, mic, voice, tts mode) persisted via context.storage.
 //
 // Commands:
-//   /stt-record (ctrl+r)  - start/stop recording, transcribe and submit
+//   /stt-record (ctrl+r)  - start/stop recording, transcribe and review
+//   /stt-quick            - start/stop recording, transcribe and submit
 //   /stt-submit (leader+r)- stop recording, transcribe, and submit
 //   /stt-stop             - cancel recording
 //   /stt-model            - select whisper model
