@@ -24,6 +24,7 @@ import {
   shortModelName,
 } from "./stt/whisper.ts";
 import { createApiTranscriber } from "./stt/api-transcriber.ts";
+import { createTinyasrTranscriber, tinyasrAvailable } from "./stt/tinyasr.ts";
 import { transcribeLong } from "./stt/long.ts";
 import { cleanTranscript, isLikelyHallucination } from "./stt/filter.ts";
 import { createStreamingSession } from "./stt/streaming.ts";
@@ -146,10 +147,11 @@ export async function setupPlugin(
   async function realTranscriber(): Promise<Transcriber> {
     const u = await nodeReady;
     if (u) {
-      remoteTrans ??= createRemoteTranscriber(u, () => settings.whisperModel(), {
-        logger,
-        clientName,
-      });
+      remoteTrans ??= createRemoteTranscriber(
+        u,
+        () => (settings.sttEngine() === "tinyasr" ? "tinyasr" : settings.whisperModel()),
+        { logger, clientName },
+      );
       return remoteTrans;
     }
     return localTranscriber();
@@ -158,15 +160,25 @@ export async function setupPlugin(
   const transcriber = (): Transcriber => ({
     transcribe: async (wav, opts) => (await realTranscriber()).transcribe(wav, opts),
     warm: async () => (await realTranscriber()).warm(),
-    describe: () => (nodeUrl ? `whisper on ${nodeInfo?.host ?? "node"}` : "local whisper"),
+    describe: () =>
+      settings.sttEngine() === "tinyasr"
+        ? `tinyasr on ${nodeUrl ? (nodeInfo?.host ?? "node") : "this machine"}`
+        : nodeUrl
+          ? `whisper on ${nodeInfo?.host ?? "node"}`
+          : "local whisper",
     dispose: async () => {},
   });
 
   let trans: { key: string; t: Transcriber; usedAt: number } | null = null;
   function localTranscriber(): Transcriber {
     const api = settings.sttEngine() === "api" && options.sttEndpoint && options.sttApiModel;
+    const tinyasr = settings.sttEngine() === "tinyasr";
     const model = settings.whisperModel() ?? defaultWhisperModel();
-    const key = api ? `api:${options.sttEndpoint}:${options.sttApiModel}` : `local:${model ?? ""}`;
+    const key = api
+      ? `api:${options.sttEndpoint}:${options.sttApiModel}`
+      : tinyasr
+        ? `tinyasr:${options.sttTinyasrBin}:${options.sttTinyasrModelDir}:${options.sttTinyasrThreads}`
+        : `local:${model ?? ""}`;
     if (trans && trans.key === key) {
       trans.usedAt = Date.now();
       return trans.t;
@@ -175,7 +187,17 @@ export async function setupPlugin(
     trans = null;
     void old?.t.dispose().catch(() => {});
     let t: Transcriber;
-    if (api) {
+    if (tinyasr) {
+      t = createTinyasrTranscriber(
+        {
+          bin: options.sttTinyasrBin,
+          modelDir: options.sttTinyasrModelDir,
+          threads: options.sttTinyasrThreads,
+        },
+        {},
+        logger,
+      );
+    } else if (api) {
       const apiKey = options.sttApiKeyEnv ? process.env[options.sttApiKeyEnv] : undefined;
       t = createApiTranscriber({
         endpoint: options.sttEndpoint as string,
@@ -446,6 +468,9 @@ export async function setupPlugin(
     },
     pickSttEngine: async () => {
       const apiReady = Boolean(options.sttEndpoint && options.sttApiModel);
+      const tinyReady =
+        Boolean(nodeUrl) ||
+        tinyasrAvailable({ bin: options.sttTinyasrBin, modelDir: options.sttTinyasrModelDir });
       const model = settings.whisperModel() ?? defaultWhisperModel();
       const engine = await host.select(
         "Transcription engine",
@@ -464,6 +489,15 @@ export async function setupPlugin(
               ? `OpenAI-compatible: ${options.sttEndpoint}`
               : "Add sttEndpoint + sttApiModel (+ sttApiKeyEnv) to the plugin options",
           },
+          {
+            title: tinyReady ? "TinyASR (vi + en)" : "TinyASR (not installed)",
+            value: "tinyasr" as const,
+            description: tinyReady
+              ? nodeUrl
+                ? `Telegram TinyASR on the voice node — packs in ${options.sttTinyasrModelDir}`
+                : "Telegram TinyASR — tiny local packs, language by dictation setting"
+              : "Run scripts/install-tinyasr.sh in the opencode-voice repo, then restart the node",
+          },
         ],
         settings.sttEngine(),
       );
@@ -479,6 +513,20 @@ export async function setupPlugin(
         }
         settings.setSttEngine("api");
         host.toast(`Transcription: API (${options.sttApiModel})`, "info", 2000);
+        status?.refresh();
+        return;
+      }
+      if (engine === "tinyasr") {
+        if (!tinyReady) {
+          host.toast(
+            "TinyASR is not installed — run scripts/install-tinyasr.sh in the opencode-voice repo",
+            "warning",
+            5000,
+          );
+          return;
+        }
+        settings.setSttEngine("tinyasr");
+        host.toast("Transcription: TinyASR (vi + en)", "info", 2000);
         status?.refresh();
         return;
       }
@@ -630,7 +678,7 @@ export async function setupPlugin(
         nodeUrl
           ? `Voice node: ${nodeInfo?.host ?? "?"} (${nodeUrl}) — audio on ${nodeInfo?.home.label ?? "?"}${nodeInfo?.pinned ? " (pinned)" : " (follows you)"}; devices: ${(nodeInfo?.devices ?? []).map((d) => `${d.label}${d.online ? "" : " offline"}`).join(", ")}`
           : `Mic: ${settings.mic() === "remote" ? "phone" : settings.mic() || "Mac default"} (no voice node)`,
-        `Transcription: ${settings.sttEngine() === "api" ? `API ${options.sttApiModel}` : `whisper ${(settings.whisperModel() ?? defaultWhisperModel() ?? "none").split("/").pop()}`}`,
+        `Transcription: ${settings.sttEngine() === "api" ? `API ${options.sttApiModel}` : settings.sttEngine() === "tinyasr" ? "TinyASR (vi + en)" : `whisper ${(settings.whisperModel() ?? defaultWhisperModel() ?? "none").split("/").pop()}`}`,
         `LLM: ${llm.describe()}`,
         `Auto-submit: ${settings.autoSubmit() ? "on" : "off"}, auto-finish: ${settings.autoEnd() ? "on" : "off"}`,
         `Speech: ${settings.ttsEngine()}${settings.ttsEngine() === "vieneu" ? ` (${settings.vieneuVoice() || "default voice"})` : ""}, speaker ${settings.ttsOutput() === "remote" ? "phone" : "Mac"}, auto-read ${settings.ttsAuto() ? "on" : "off"}, speed ${tts.view().rate}x`,
@@ -650,6 +698,7 @@ export async function setupPlugin(
 
   const sttEngineLabel = (): string => {
     if (nodeUrl && !nodeInfo) return "⚠ node offline";
+    if (settings.sttEngine() === "tinyasr") return "tinyasr";
     if (settings.sttEngine() === "api" && !nodeUrl) return "API";
     const m = nodeUrl
       ? settings.whisperModel() && nodeInfo?.models.includes(settings.whisperModel() as string)

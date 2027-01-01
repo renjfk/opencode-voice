@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { defaultTinyasrBin, defaultTinyasrModelDir } from "../stt/tinyasr.ts";
 import type { DeviceConfig, DeviceKind } from "./devices.ts";
 
 export interface NodeConfig {
@@ -10,6 +11,9 @@ export interface NodeConfig {
   readonly sshConfig: string;
   readonly devices: readonly DeviceConfig[];
   readonly whisperModel: string | null;
+  readonly tinyasrBin: string;
+  readonly tinyasrModelDir: string;
+  readonly tinyasrThreads: number;
   readonly vieneuPython: string;
   readonly vieneuVoice: string;
 }
@@ -67,6 +71,16 @@ export function parseNodeConfig(raw: unknown, dir = configDir()): NodeConfig {
     sshConfig: expand(str(o.sshConfig) ?? path.join(dir, "ssh_config")),
     devices,
     whisperModel: str(o.whisperModel) ? expand(str(o.whisperModel) as string) : null,
+    tinyasrBin: str(o.tinyasrBin) ? expand(str(o.tinyasrBin) as string) : defaultTinyasrBin(),
+    tinyasrModelDir: str(o.tinyasrModelDir)
+      ? expand(str(o.tinyasrModelDir) as string)
+      : defaultTinyasrModelDir(),
+    tinyasrThreads:
+      Number.isInteger(Number(o.tinyasrThreads)) &&
+      Number(o.tinyasrThreads) >= 1 &&
+      Number(o.tinyasrThreads) <= 16
+        ? Number(o.tinyasrThreads)
+        : 4,
     vieneuPython: expand(
       str(o.vieneuPython) ??
         path.join(os.homedir(), ".local/share/opencode-voice/vieneu-venv/bin/python"),

@@ -463,5 +463,15 @@ describe("network helpers", () => {
     expect(c.port).toBe(47800);
     expect(c.sshConfig).toBe("/cfg/ssh_config");
     expect(c.devices[1]).toMatchObject({ adbForwardPort: 8022, label: "phone" });
+    expect(c.tinyasrBin).toContain("opencode-voice/tinyasr/tinyasr-transcribe");
+    expect(c.tinyasrModelDir).toContain("opencode-voice/tinyasr/models");
+    expect(c.tinyasrThreads).toBe(4);
+    const t = parseNodeConfig(
+      { tinyasrBin: "~/bin/t", tinyasrModelDir: "/m", tinyasrThreads: 9 },
+      "/cfg",
+    );
+    expect(t.tinyasrBin).not.toContain("~");
+    expect(t.tinyasrModelDir).toBe("/m");
+    expect(t.tinyasrThreads).toBe(9);
   });
 });

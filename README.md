@@ -140,20 +140,39 @@ Override keys with `"keybinds": { "stt.record": "ctrl+r", "tts.speak-last": "non
 
 ## Options
 
-| Option                                       | Default                | Meaning                                                                                                                            |
-| -------------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `sttMode`                                    | `"batch"`              | `"streaming"` (live) or `"batch"`                                                                                                  |
-| `sttAutoSubmit`                              | `false`                | Send the prompt right after dictation                                                                                              |
-| `sttLanguage`                                | `"auto"`               | `"auto"`, `"vi"`, `"en"`                                                                                                           |
-| `sttModel`                                   | auto                   | Path to a ggml whisper model                                                                                                       |
-| `sttCaptureCmd`                              | —                      | Phone mic argv, must print raw s16le mono PCM (e.g. `["ssh", "-p", "8022", "u0_a368@localhost", "$HOME/bin/capture.sh", "16000"]`) |
-| `sttEndpoint`, `sttApiModel`, `sttApiKeyEnv` | —                      | Optional OpenAI-compatible transcription API                                                                                       |
-| `audioSampleRate`                            | `16000`                | Capture rate                                                                                                                       |
-| `ttsEngine`                                  | `"vieneu"`             | `"vieneu"` or `"piper"`                                                                                                            |
-| `ttsVieneuPython`, `ttsVieneuVoice`          | venv path, `"Mai Anh"` | VieNeu sidecar                                                                                                                     |
-| `ttsPlayCmd`                                 | —                      | Phone speaker argv, reads raw PCM on stdin                                                                                         |
-| `endpoint`, `model`, `apiKeyEnv`             | session model          | LLM for clean-up and Fix                                                                                                           |
-| `sttPrompt`, `ttsPrompt`                     | built-in               | Override the system prompts (text)                                                                                                 |
+| Option                                                     | Default                                     | Meaning                                                                                                                            |
+| ---------------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `sttMode`                                                  | `"batch"`                                   | `"streaming"` (live) or `"batch"`                                                                                                  |
+| `sttAutoSubmit`                                            | `false`                                     | Send the prompt right after dictation                                                                                              |
+| `sttLanguage`                                              | `"auto"`                                    | `"auto"`, `"vi"`, `"en"`                                                                                                           |
+| `sttModel`                                                 | auto                                        | Path to a ggml whisper model                                                                                                       |
+| `sttCaptureCmd`                                            | —                                           | Phone mic argv, must print raw s16le mono PCM (e.g. `["ssh", "-p", "8022", "u0_a368@localhost", "$HOME/bin/capture.sh", "16000"]`) |
+| `sttEndpoint`, `sttApiModel`, `sttApiKeyEnv`               | —                                           | Optional OpenAI-compatible transcription API                                                                                       |
+| `sttTinyasrBin`, `sttTinyasrModelDir`, `sttTinyasrThreads` | `~/.local/share/opencode-voice/tinyasr/...` | Telegram TinyASR harness + vi/en packs (see below)                                                                                 |
+| `audioSampleRate`                                          | `16000`                                     | Capture rate                                                                                                                       |
+| `ttsEngine`                                                | `"vieneu"`                                  | `"vieneu"` or `"piper"`                                                                                                            |
+| `ttsVieneuPython`, `ttsVieneuVoice`                        | venv path, `"Mai Anh"`                      | VieNeu sidecar                                                                                                                     |
+| `ttsPlayCmd`                                               | —                                           | Phone speaker argv, reads raw PCM on stdin                                                                                         |
+| `endpoint`, `model`, `apiKeyEnv`                           | session model                               | LLM for clean-up and Fix                                                                                                           |
+| `sttPrompt`, `ttsPrompt`                                   | built-in                                    | Override the system prompts (text)                                                                                                 |
+
+### TinyASR (experimental)
+
+As an alternative to whisper, pick **TinyASR (vi + en)** in `/stt-engine`.
+TinyASR is Telegram's tiny on-device recognizer: ~35 MiB INT4 packs, fully
+offline, and much faster than whisper on Apple Silicon. It is not bundled —
+build it once on the engine host (needs Rust):
+
+```bash
+scripts/install-tinyasr.sh
+```
+
+This clones `dkaraush/tinyasr`, builds `libtinyasr.a`, compiles
+`src/stt/tinyasr_harness.c` against it, and downloads the `vi` + `en`
+packs (plus Silero VAD, tinylid, tinypar) into
+`~/.local/share/opencode-voice/tinyasr/`. One language per recognition:
+the dictation language (`vi`/`en`) picks the pack, and `auto` first detects
+the language with tinylid. Restart the voice node after installing.
 
 ## Privacy
 

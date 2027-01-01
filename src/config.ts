@@ -3,6 +3,7 @@
 // choices survive the rewrite.
 import os from "node:os";
 import path from "node:path";
+import { defaultTinyasrBin, defaultTinyasrModelDir } from "./stt/tinyasr.ts";
 import type { SttLanguage } from "./types.ts";
 
 // ------------------------------------------------------------------ options
@@ -16,6 +17,10 @@ export interface Options {
   readonly sttCaptureCmd: readonly string[] | null;
   readonly sttEndpoint: string | null;
   readonly sttApiModel: string | null;
+  /** TinyASR harness binary (scripts/install-tinyasr.sh builds it locally). */
+  readonly sttTinyasrBin: string;
+  readonly sttTinyasrModelDir: string;
+  readonly sttTinyasrThreads: number;
   readonly sttApiKeyEnv: string | null;
   readonly sttPrompt: string | null;
   readonly audioSampleRate: number;
@@ -73,6 +78,18 @@ export function parseOptions(raw: Readonly<Record<string, unknown>> | undefined)
     sttCaptureCmd: argv(o.sttCaptureCmd),
     sttEndpoint: str(o.sttEndpoint),
     sttApiModel: str(o.sttApiModel) ?? str(o.sttModel),
+    sttTinyasrBin: str(o.sttTinyasrBin)
+      ? expandHome(str(o.sttTinyasrBin) as string)
+      : defaultTinyasrBin(),
+    sttTinyasrModelDir: str(o.sttTinyasrModelDir)
+      ? expandHome(str(o.sttTinyasrModelDir) as string)
+      : defaultTinyasrModelDir(),
+    sttTinyasrThreads:
+      Number.isInteger(Number(o.sttTinyasrThreads)) &&
+      Number(o.sttTinyasrThreads) >= 1 &&
+      Number(o.sttTinyasrThreads) <= 16
+        ? Number(o.sttTinyasrThreads)
+        : 4,
     sttApiKeyEnv: str(o.sttApiKeyEnv),
     sttPrompt: str(o.sttPrompt),
     audioSampleRate: Number.isFinite(rate) && rate >= 8000 && rate <= 48000 ? rate : 16000,
@@ -111,8 +128,8 @@ export interface Settings {
   setLanguage(v: SttLanguage): void;
   whisperModel(): string | null;
   setWhisperModel(v: string): void;
-  sttEngine(): "local" | "api";
-  setSttEngine(v: "local" | "api"): void;
+  sttEngine(): "local" | "api" | "tinyasr";
+  setSttEngine(v: "local" | "api" | "tinyasr"): void;
   /** "" = default local device, "remote" = phone, else a device name. */
   mic(): string;
   setMic(v: string): void;
@@ -161,7 +178,11 @@ export function createSettings(kv: KvStore, opts: Options): Settings {
     setLanguage: (v) => kv.set("stt.language", v),
     whisperModel: () => s("stt.model") || opts.sttModel,
     setWhisperModel: (v) => kv.set("stt.model", v),
-    sttEngine: () => (s("stt.engine") === "api" && opts.sttEndpoint ? "api" : "local"),
+    sttEngine: () => {
+      const v = s("stt.engine");
+      if (v === "tinyasr") return "tinyasr";
+      return v === "api" && opts.sttEndpoint ? "api" : "local";
+    },
     setSttEngine: (v) => kv.set("stt.engine", v),
     mic: () => s("stt.mic") ?? (opts.sttCaptureCmd ? "" : ""),
     setMic: (v) => kv.set("stt.mic", v),

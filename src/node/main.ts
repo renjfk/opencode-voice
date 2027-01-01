@@ -13,6 +13,7 @@ import {
   defaultWhisperModel,
   findWhisperModels,
 } from "../stt/whisper.ts";
+import { createTinyasrTranscriber, tinyasrAvailable } from "../stt/tinyasr.ts";
 import { createPiperSynth, defaultPiperVoice } from "../tts/piper.ts";
 import { createVieneuSynth } from "../tts/vieneu.ts";
 import type { Synth, Transcriber } from "../types.ts";
@@ -48,7 +49,25 @@ export async function main(): Promise<void> {
 
   const transcribers = new Map<string, Transcriber>();
   const models = (): string[] => findWhisperModels();
+  const tinyasrOpts = {
+    bin: cfg.tinyasrBin,
+    modelDir: cfg.tinyasrModelDir,
+    threads: cfg.tinyasrThreads,
+  };
+  const tinyasrReady = (): boolean => tinyasrAvailable(tinyasrOpts);
   const transcriber = (model: string | null): Transcriber => {
+    if (model === "tinyasr") {
+      if (!tinyasrReady()) {
+        logger.log("node", "tinyasr requested but not installed — falling back to whisper", "warn");
+      } else {
+        let t = transcribers.get("tinyasr");
+        if (!t) {
+          t = createTinyasrTranscriber(tinyasrOpts, {}, logger);
+          transcribers.set("tinyasr", t);
+        }
+        return t;
+      }
+    }
     const available = models();
     const pick =
       (model && available.includes(model) ? model : null) ??
@@ -139,7 +158,7 @@ export async function main(): Promise<void> {
       micOwner: hub.micOwner(),
       models: models(),
       defaultModel: cfg.whisperModel ?? defaultWhisperModel(),
-      engines: { stt: "whisper", tts: ["vieneu", "piper"] },
+      engines: { stt: tinyasrReady() ? "whisper+tinyasr" : "whisper", tts: ["vieneu", "piper"] },
     }),
   });
   fs.writeFileSync(path.join(stateDir(), "node.pid"), String(process.pid), { mode: 0o600 });

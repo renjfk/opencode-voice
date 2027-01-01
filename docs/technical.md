@@ -115,6 +115,22 @@ For a manually managed node, run `bun src/node/main.ts` from a terminal with
 Microphone access and point `voiceNode` at its URL. The plugin flags a muted
 or blocked input after 3 seconds, including `sox`'s near-zero samples.
 
+## TinyASR (experimental STT engine)
+
+`src/stt/tinyasr.ts` spawns a small C harness (`src/stt/tinyasr_harness.c`)
+linked against a locally built `libtinyasr.a` (Telegram's TinyASR, Rust/C
+API). `scripts/install-tinyasr.sh` clones upstream, builds the library with
+cargo, compiles the harness, and downloads the quantized packs (`vi`,
+`en-ru-uk`, Silero VAD, tinylid, tinypar) into
+`~/.local/share/opencode-voice/tinyasr/` — nothing is bundled in the npm
+package. The transcriber converts WAV s16 to f32 mono 16 kHz, feeds it on
+the harness's stdin, and joins the word-JSON lines it prints. One language
+per recognition: `vi`/`en` pick their pack, `auto` runs the tinylid detect
+mode first (falling back to `vi`). Through the voice node, clients send
+`model=tinyasr` on `/v1/transcribe` (protocol unchanged); a node without
+the harness installed falls back to whisper. Node config keys:
+`tinyasrBin`, `tinyasrModelDir`, `tinyasrThreads`.
+
 ## LLM
 
 Clean-up (`/stt-normalize`), Fix and reply preparation use, in order: explicit
