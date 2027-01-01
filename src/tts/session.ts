@@ -7,6 +7,7 @@
 import { CLIP_GAP_MS, concatWavs } from "../audio/wav.ts";
 import type { Host } from "../host.ts";
 import type { Settings } from "../config.ts";
+import { createSynthCache, synthCacheKey } from "./cache.ts";
 import type { Llm, Logger, Player, SpeechSegment, Synth, SynthName } from "../types.ts";
 import { PLAYBACK_RATES, SynthError, clampRate, errorMessage, isAbortError } from "../types.ts";
 
@@ -88,6 +89,7 @@ export function createTtsMachine(deps: TtsDeps): TtsMachine {
   let abort: AbortController | null = null;
   let engine: SynthName | null = null;
   let lastWavs: Buffer[] = [];
+  const synthCache = createSynthCache();
   let lastFallbackNotice = 0;
   let disposed = false;
   const listeners = new Set<() => void>();
@@ -124,8 +126,15 @@ export function createTtsMachine(deps: TtsDeps): TtsMachine {
   async function synthesize(seg: SpeechSegment, signal: AbortSignal): Promise<Buffer[]> {
     const primary = settings.ttsEngine();
     if (primary === "vieneu") {
+      const key = synthCacheKey("vieneu", seg.lang, settings.vieneuVoice(), seg.text);
+      const hit = synthCache.get(key);
+      if (hit) {
+        engine = "vieneu";
+        return [hit];
+      }
       try {
         const wav = await deps.synth("vieneu").synthesize(seg, signal);
+        if (!signal.aborted) synthCache.set(key, wav);
         engine = "vieneu";
         return [wav];
       } catch (err) {
@@ -146,7 +155,15 @@ export function createTtsMachine(deps: TtsDeps): TtsMachine {
     const piper = deps.synth("piper");
     const out: Buffer[] = [];
     for (const part of deps.splitSegments(seg.text)) {
-      out.push(await piper.synthesize(part, signal));
+      const key = synthCacheKey("piper", part.lang, "", part.text);
+      const hit = synthCache.get(key);
+      if (hit) {
+        out.push(hit);
+        continue;
+      }
+      const wav = await piper.synthesize(part, signal);
+      if (!signal.aborted) synthCache.set(key, wav);
+      out.push(wav);
     }
     engine = "piper";
     return out;
@@ -486,6 +503,7 @@ export function createTtsMachine(deps: TtsDeps): TtsMachine {
     dispose() {
       disposed = true;
       stopInternal();
+      synthCache.clear();
       listeners.clear();
     },
   };

@@ -172,6 +172,10 @@ reply ─▶ tts/session.ts ─▶ tts/text.ts (markdown → speech, vi/en parts
   seeks as a single clip instead of restarting the player at every part.
 - Auto-read speaks a reply once, only in the TUI showing that session, and
   waits while you are dictating.
+- Synthesized segment WAVs are cached in memory (engine + language + voice +
+  text, 40 entries / 80 MB, failures never stored), so speaking the same
+  reply again skips inference; playback speed is applied at play time and is
+  not part of the cache key.
 
 ## Logs
 

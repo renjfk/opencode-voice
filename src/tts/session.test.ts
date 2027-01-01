@@ -174,6 +174,56 @@ describe("tts machine", () => {
     expect(wavDurationSec(h.player.plays.at(-1) as Buffer)).toBeCloseTo(3.12, 6);
   });
 
+  test("speaking the same reply again reuses cached audio (no re-synthesis)", async () => {
+    const h = harness();
+    h.machine.toggle();
+    await flush();
+    h.player.finish();
+    await flush();
+    h.player.finish();
+    await flush();
+    expect(h.machine.view().phase.kind).toBe("idle");
+    const calls = h.vieneu.calls.length;
+    h.machine.toggle();
+    await flush();
+    expect(h.vieneu.calls.length).toBe(calls);
+    expect(h.player.plays.length).toBe(3);
+  });
+
+  test("changing the VieNeu voice misses the cache", async () => {
+    const h = harness();
+    h.machine.toggle();
+    await flush();
+    h.player.finish();
+    await flush();
+    h.player.finish();
+    await flush();
+    const calls = h.vieneu.calls.length;
+    h.settings.setVieneuVoice("Ngọc");
+    h.machine.toggle();
+    await flush();
+    expect(h.vieneu.calls.length).toBeGreaterThan(calls);
+  });
+
+  test("Piper fallback audio is cached too", async () => {
+    const h = harness({
+      vieneu: async () => {
+        throw new SynthError("VieNeu unavailable (down) — using Piper", "UNAVAILABLE");
+      },
+    });
+    h.machine.toggle();
+    await flush();
+    h.player.finish();
+    await flush();
+    h.player.finish();
+    await flush();
+    const piperCalls = h.piper.calls.length;
+    h.machine.toggle();
+    await flush();
+    expect(h.piper.calls.length).toBe(piperCalls);
+    expect(h.player.plays.length).toBe(3);
+  });
+
   test("auto-read speaks each reply once, skips other sessions, waits while dictating", async () => {
     const h = harness({ reply: "Done." });
     h.fireIdle();
