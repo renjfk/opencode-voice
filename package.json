@@ -36,6 +36,7 @@
     "index.ts",
     "tui.ts",
     "src",
+    "scripts/install-tinyasr.sh",
     "!src/**/*.test.ts",
     "!src/testing"
   ],
